@@ -714,7 +714,7 @@ func main() {
 						// Short, manually broken lines: preview1 used one
 						// ~700-character line, whose minimum width dragged
 						// the whole window ultrawide-wide.
-						Text:      "WHAT'S NEW IN v1.3.5 — Bug fixes and small improvements",
+						Text:      "WHAT'S NEW IN v1.3.6 — Bug fixes and small improvements",
 						TextColor: paper,
 						MaxSize:   Size{Width: 980},
 					},

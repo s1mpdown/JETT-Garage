@@ -474,6 +474,28 @@ const pluginJSONBlock = `  "` + pluginDLLName + `": {
     "UnsubscribedBuffersMask": 0
   }`
 
+// freshPluginJSON is a complete, standalone plugin settings file with
+// only the shared-memory plugin in it, switched on. The installer writes
+// it when the game has no settings file at all, or when the existing one
+// is too broken for ensurePluginEnabled to operate on — the block stays
+// byte-identical to the one inserted into a healthy file.
+func freshPluginJSON() string {
+	return "{\n" + pluginJSONBlock + "\n}\n"
+}
+
+// pluginJSONNeedsRebuild reports whether a settings file is beyond the
+// text surgery in ensurePluginEnabled: empty or whitespace-only, or
+// missing a brace entirely, so there is no document structure to insert
+// into. Anything with both braces — even a bare "{}" or a file full of
+// other plugins' entries — returns false and keeps the insertion path,
+// so a healthy file is never replaced wholesale.
+func pluginJSONNeedsRebuild(text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return true
+	}
+	return !strings.Contains(text, "{") || !strings.Contains(text, "}")
+}
+
 // ensurePluginEnabled returns the JSON text with the shared-memory plugin
 // present and enabled, and whether anything changed. The game's file is a
 // loose JSON dialect (" Enabled" keys carry a leading space), so this works

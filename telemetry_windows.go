@@ -364,27 +364,54 @@ func teleInstall(lmuPath string) []string {
 	}
 	jsonPath := filepath.Join(lmuPath, "UserData", "player", "CustomPluginVariables.JSON")
 	raw, err := os.ReadFile(jsonPath)
-	if err != nil {
-		out = append(out, "One step is left for the game itself: start Le Mans Ultimate once, drive out of the pits, quit the game, then press Install again — the game creates its plugin settings file on that first run, and I'll switch the feed on.")
-		return out
-	}
-	backupDir := filepath.Join(lmuPath, "UserData", "player", "JettBackups")
-	os.MkdirAll(backupDir, 0755)
-	os.WriteFile(filepath.Join(backupDir, "CustomPluginVariables-"+time.Now().Format("20060102-150405")+".JSON"), raw, 0644)
-	newText, changed := ensurePluginEnabled(string(raw))
 	enabled := false
-	if !changed && strings.Contains(string(raw), pluginDLLName) {
-		out = append(out, "Feed already switched on in the game's plugin settings.")
-		enabled = true
-	} else if changed {
-		if err := os.WriteFile(jsonPath, []byte(newText), 0644); err != nil {
-			out = append(out, "Could not update the game's plugin settings: "+err.Error())
-		} else {
-			out = append(out, "Feed switched on in the game's plugin settings (backup saved in UserData\\player\\JettBackups).")
-			enabled = true
+	if err != nil {
+		// No settings file at all: write a fresh one with the feed on
+		// rather than sending the user off to launch the game first
+		// (v1.3.6). Only when that write fails do we fall back to
+		// the launch-the-game-once guidance.
+		if mkErr := os.MkdirAll(filepath.Dir(jsonPath), 0755); mkErr == nil {
+			if wErr := os.WriteFile(jsonPath, []byte(freshPluginJSON()), 0644); wErr == nil {
+				out = append(out, "The game had no plugin settings file — created a fresh one and switched the feed on.")
+				enabled = true
+			}
+		}
+		if !enabled {
+			out = append(out, "One step is left for the game itself: start Le Mans Ultimate once, drive out of the pits, quit the game, then press Install again — the game creates its plugin settings file on that first run, and I'll switch the feed on.")
+			return out
 		}
 	} else {
-		out = append(out, "Could not find where to enable the feed in the game's plugin settings — send me a photo of this and I'll sort it.")
+		backupDir := filepath.Join(lmuPath, "UserData", "player", "JettBackups")
+		os.MkdirAll(backupDir, 0755)
+		os.WriteFile(filepath.Join(backupDir, "CustomPluginVariables-"+time.Now().Format("20060102-150405")+".JSON"), raw, 0644)
+		if pluginJSONNeedsRebuild(string(raw)) {
+			// The file exists but is empty or too broken to insert
+			// into (the 2026-11-29 field case): the backup above is
+			// already safe, so replace it with a fresh file. Anything
+			// with both braces never reaches this branch — healthy
+			// files keep the insertion path below, untouched.
+			if wErr := os.WriteFile(jsonPath, []byte(freshPluginJSON()), 0644); wErr != nil {
+				out = append(out, "Could not rewrite the game's plugin settings: "+wErr.Error())
+			} else {
+				out = append(out, "The game's plugin settings file was broken or empty — wrote a fresh one with the feed switched on (your old file is backed up in UserData\\player\\JettBackups). If you had other plugins switched on, they may need switching on again in the game.")
+				enabled = true
+			}
+		} else {
+			newText, changed := ensurePluginEnabled(string(raw))
+			if !changed && strings.Contains(string(raw), pluginDLLName) {
+				out = append(out, "Feed already switched on in the game's plugin settings.")
+				enabled = true
+			} else if changed {
+				if err := os.WriteFile(jsonPath, []byte(newText), 0644); err != nil {
+					out = append(out, "Could not update the game's plugin settings: "+err.Error())
+				} else {
+					out = append(out, "Feed switched on in the game's plugin settings (backup saved in UserData\\player\\JettBackups).")
+					enabled = true
+				}
+			} else {
+				out = append(out, "Could not find where to enable the feed in the game's plugin settings — send me a photo of this and I'll sort it.")
+			}
+		}
 	}
 	if enabled {
 		out = append(out, "", "✓ INSTALL FINISHED — now launch (or restart) Le Mans Ultimate, and the live numbers below should wake up in the pits.")
